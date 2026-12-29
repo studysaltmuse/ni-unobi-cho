@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f4ecd9">
+<meta name="description" content="荷運び帖 — 木箱を荷札の場所へ運ぶ倉庫パズル。全8倉、最短手数と星、位の記録つき。">
+<title>荷運び帖（Ni-unobi-chō）</title>
+<style>
+:root{color-scheme:light;
+--paper:#f4ecd9;--surface:#fdf8ec;--ink:#2b2620;--muted:#6b5f4c;--ai:#27436b;--shu:#b3402a;
+--wood:#a9743f;--wood-d:#7d5327;--floor:#e8dcc0;--wall:#4a4238;--line:#d8c9a3;--gold:#b8860b;
+--r:12px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);
+font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;line-height:1.6}
+h1,h2{font-family:"Hiragino Mincho ProN","Noto Serif JP",serif;margin:0}
+.wrap{max-width:880px;margin:0 auto;padding:20px 16px 48px}
+header{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:baseline;border-bottom:3px double var(--ai);padding-bottom:10px}
+header h1{font-size:2rem;letter-spacing:.08em}
+header .sub{color:var(--muted)}
+.rank{margin-left:auto;text-align:right}
+.rank b{color:var(--shu);font-size:1.15rem}
+main{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:20px;margin-top:18px}
+@media(max-width:760px){main{grid-template-columns:1fr}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px;
+box-shadow:0 1px 2px rgba(43,38,32,.08),0 8px 24px rgba(43,38,32,.06)}
+#board{display:grid;gap:2px;margin:0 auto;width:min(100%,520px);touch-action:none}
+.cell{aspect-ratio:1;border-radius:4px;background:var(--floor);display:grid;place-items:center;
+font-size:clamp(14px,4.5vw,26px);user-select:none}
+.cell.wall{background:var(--wall);border-radius:2px}
+.cell.goal{box-shadow:inset 0 0 0 3px var(--shu);color:var(--shu);font-weight:700}
+.cell.box{background:linear-gradient(135deg,var(--wood),var(--wood-d));color:#fdf3dd;
+box-shadow:inset 0 0 0 3px rgba(0,0,0,.25);border-radius:6px}
+.cell.box.on{background:linear-gradient(135deg,#c98a3d,#96682a);box-shadow:inset 0 0 0 3px var(--shu)}
+.cell.player{background:#dbe4f2;color:var(--ai);font-weight:700;border-radius:50%}
+.stats{display:flex;flex-wrap:wrap;gap:6px 18px;margin:12px 0;font-variant-numeric:tabular-nums}
+.stats b{font-size:1.1rem}
+button{font:inherit;min-height:48px;padding:8px 16px;border-radius:8px;border:1px solid var(--ai);
+background:var(--surface);color:var(--ai);cursor:pointer}
+button:hover{background:#e9eef7}
+button.primary{background:var(--ai);color:#fff}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,a:focus-visible{outline:3px solid var(--shu);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.levels{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+.levels button{min-height:52px;padding:4px;font-variant-numeric:tabular-nums}
+.levels button[aria-current="true"]{background:var(--ai);color:#fff}
+.levels .st{display:block;font-size:.8rem;color:var(--gold)}
+.levels button[aria-current="true"] .st{color:#ffd97a}
+.pad{display:grid;grid-template-columns:repeat(3,56px);gap:6px;justify-content:center;margin-top:14px}
+.pad button{min-height:52px;font-size:1.2rem;padding:0}
+.pad .sp{visibility:hidden}
+#msg{min-height:1.6em;margin-top:10px;font-weight:700}
+#msg.win{color:var(--shu)}
+.note{color:var(--muted);font-size:.92rem}
+footer{margin-top:28px;color:var(--muted);font-size:.9rem}
+footer a{color:var(--ai);display:inline-block;min-height:48px;padding:12px 4px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>荷運び帖</h1><span class="sub">木箱を、朱の荷札の場所へ。</span>
+  <div class="rank">位 <b id="rank">見習い</b><br><span id="totalStars">星 0 / 24</span></div>
+</header>
+<main>
+<section class="panel" aria-label="倉庫">
+  <h2 id="levelName">第一倉</h2>
+  <div class="stats">
+    <span>手数 <b id="moves">0</b></span>
+    <span>最短 <b id="par">6</b> 手</span>
+    <span>自己ベスト <b id="best">—</b></span>
+    <span>荷札 <b id="placed">0 / 1</b></span>
+  </div>
+  <div id="board" role="img" aria-label="倉庫の盤面。矢印キーで運び手が動きます"></div>
+  <p id="msg" aria-live="polite"></p>
+  <div class="row">
+    <button id="undo" type="button">ひとつ戻す（U）</button>
+    <button id="restart" type="button">最初から（R）</button>
+    <button id="next" type="button" class="primary" hidden>次の倉へ</button>
+    <button id="copy" type="button">記録をコピー</button>
+  </div>
+  <div class="pad" aria-label="方向ボタン">
+    <span class="sp"></span><button type="button" data-dir="0,-1" aria-label="上へ">↑</button><span class="sp"></span>
+    <button type="button" data-dir="-1,0" aria-label="左へ">←</button>
+    <button type="button" data-dir="0,1" aria-label="下へ">↓</button>
+    <button type="button" data-dir="1,0" aria-label="右へ">→</button>
+  </div>
+</section>
+<aside class="panel" aria-label="倉の一覧">
+  <h2>倉の一覧</h2>
+  <p class="note">倉を制すると次の倉が開きます。最短手数以内で星3つ、最短の1.6倍以内で星2つ、制すれば星1つ。</p>
+  <div class="levels" id="levels"></div>
+  <p class="note" style="margin-top:14px">運び手（運）を矢印キー・WASD・ボタン・盤面のスワイプで動かし、木箱（荷）を押して荷札（朱の枠）へ収めてください。箱は引けません。壁際へ押し込むと戻せないので、ひとつ戻すをご活用ください。</p>
+  <div class="row"><button id="reset" type="button">記録を消す</button></div>
+</aside>
+</main>
+<footer><a href="https://studysaltmuse.github.io/">Museの工房へ戻る</a></footer>
+</div>
+<script>
+"use strict";
+const LEVELS=[
+{name:"第一倉",par:6,rows:["######","#....#","#.$@o#","#....#","######"]},
+{name:"第二倉",par:11,rows:["#######","#.....#","#.$.o.#","#..@..#","#.$.o.#","#.....#","#######"]},
+{name:"第三倉",par:14,rows:["########","#......#","#.##.#.#","#.$..o.#","#..@...#","#.$..o.#","#......#","########"]},
+{name:"第四倉",par:15,rows:["########","#......#","#.####.#","#...o..#","#.$.@$.#","#..o...#","#.####.#","#......#","########"]},
+{name:"第五倉",par:17,rows:["#########","#.......#","#.#####.#","#..o....#","#.$.@.$.#","#....o..#","#.#####.#","#.......#","#########"]},
+{name:"第六倉",par:28,rows:["##########","#........#","#.######.#","#..o..o..#","#.$.@..$.#","#........#","#.######.#","#..$..o..#","#........#","##########"]},
+{name:"第七倉",par:31,rows:["#########","#.......#","#.$.#.o.#","#...#...#","#..@....#","#.$.#.o.#","#.......#","#########"]},
+{name:"第八倉",par:32,rows:["##########","#........#","#.##..##.#","#.$....o.#","#...@....#","#.$....o.#","#.##..##.#","#..$..o..#","#........#","##########"]}
+];
+const RANKS=[[0,"見習い"],[3,"荷運び"],[7,"一人前"],[12,"荷役頭"],[17,"倉の主"],[22,"大荷主"]];
+const KEY="ni-unobi-cho-v1";
+function sanitize(raw){
+  const out={best:{},stars:{},unlocked:1,current:0};
+  if(!raw||typeof raw!=="object")return out;
+  if(raw.best&&typeof raw.best==="object")for(const k in raw.best){
+    const i=+k,v=raw.best[k];
+    if(Number.isInteger(i)&&i>=0&&i<LEVELS.length&&Number.isInteger(v)&&v>=LEVELS[i].par&&v<=9999)out.best[i]=v;}
+  if(raw.stars&&typeof raw.stars==="object")for(const k in raw.stars){
+    const i=+k,v=raw.stars[k];
+    if(Number.isInteger(i)&&i>=0&&i<LEVELS.length&&Number.isInteger(v)&&v>=1&&v<=3&&out.best[i]!==undefined)out.stars[i]=v;}
+  const cleared=Object.keys(out.best).length;
+  out.unlocked=Math.min(LEVELS.length,Math.max(1,cleared+1));
+  if(Number.isInteger(raw.current)&&raw.current>=0&&raw.current<out.unlocked)out.current=raw.current;
+  return out;
+}
+let save;
+try{save=sanitize(JSON.parse(localStorage.getItem(KEY)||"null"));}catch(e){save=sanitize(null);}
+function persist(){
+  try{localStorage.setItem(KEY,JSON.stringify(save));}
+  catch(e){msg("記録を保存できませんでした。",false);}
+}
+function parseLevel(i){
+  const rows=LEVELS[i].rows;let walls=new Set(),boxes=[],goals=new Set(),player=null;
+  rows.forEach((r,y)=>{[...r].forEach((c,x)=>{const k=x+","+y;
+    if(c==="#")walls.add(k);
+    if(c==="$")boxes.push(k);
+    if(c==="o")goals.add(k);
+    if(c==="@")player=k;});});
+  return{walls,boxes,goals,player,w:rows[0].length,h:rows.length};
+}
+let cur=save.current,state,history=[],moves=0,won=false;
+const $=id=>document.getElementById(id);
+function msg(t,win){const m=$("msg");m.textContent=t;m.className=win?"win":"";}
+function starsFor(i,m){if(m<=LEVELS[i].par)return 3;if(m<=Math.ceil(LEVELS[i].par*1.6))return 2;return 1;}
+function totalStars(){return Object.values(save.stars).reduce((a,b)=>a+b,0);}
+function rankName(){let r=RANKS[0][1];for(const[t,n]of RANKS)if(totalStars()>=t)r=n;return r;}
+function load(i){
+  cur=i;save.current=i;state=parseLevel(i);history=[];moves=0;won=false;
+  $("next").hidden=true;msg("");render();
+}
+function render(){
+  $("levelName").textContent=LEVELS[cur].name;
+  $("moves").textContent=moves;
+  $("par").textContent=LEVELS[cur].par;
+  $("best").textContent=save.best[cur]!==undefined?save.best[cur]+" 手":"—";
+  const placed=state.boxes.filter(b=>state.goals.has(b)).length;
+  $("placed").textContent=placed+" / "+state.boxes.length;
+  $("rank").textContent=rankName();
+  $("totalStars").textContent="星 "+totalStars()+" / "+(LEVELS.length*3);
+  const board=$("board");
+  board.style.gridTemplateColumns="repeat("+state.w+",1fr)";
+  board.innerHTML="";
+  const boxSet=new Set(state.boxes);
+  for(let y=0;y<state.h;y++)for(let x=0;x<state.w;x++){
+    const k=x+","+y,d=document.createElement("div");d.className="cell";
+    if(state.walls.has(k))d.classList.add("wall");
+    else if(boxSet.has(k)){d.classList.add("box");if(state.goals.has(k))d.classList.add("on");d.textContent="荷";}
+    else if(state.player===k){d.classList.add("player");d.textContent="運";}
+    else if(state.goals.has(k)){d.classList.add("goal");d.textContent="札";}
+    board.appendChild(d);
+  }
+  const lv=$("levels");lv.innerHTML="";
+  LEVELS.forEach((L,i)=>{
+    const b=document.createElement("button");b.type="button";
+    const locked=i>=save.unlocked;
+    b.disabled=locked;
+    if(i===cur)b.setAttribute("aria-current","true");
+    b.innerHTML=(locked?"施錠":L.name.replace("倉",""))+
+      '<span class="st">'+(save.stars[i]?"★".repeat(save.stars[i]):"")+"</span>";
+    b.setAttribute("aria-label",L.name+(locked?"（施錠）":save.stars[i]?" 星"+save.stars[i]:""));
+    b.addEventListener("click",()=>{load(i);persist();});
+    lv.appendChild(b);
+  });
+  $("undo").disabled=history.length===0;
+}
+function move(dx,dy){
+  if(won)return;
+  const[px,py]=state.player.split(",").map(Number);
+  const nk=(px+dx)+","+(py+dy);
+  if(state.walls.has(nk))return;
+  const bi=state.boxes.indexOf(nk);
+  let nb=state.boxes;
+  if(bi>=0){
+    const bk=(px+2*dx)+","+(py+2*dy);
+    if(state.walls.has(bk)||state.boxes.includes(bk))return;
+    nb=state.boxes.slice();nb[bi]=bk;
+  }
+  history.push({player:state.player,boxes:state.boxes,moves});
+  state.player=nk;state.boxes=nb;moves++;
+  if(state.boxes.every(b=>state.goals.has(b))){
+    won=true;
+    const st=starsFor(cur,moves);
+    if(save.best[cur]===undefined||moves<save.best[cur])save.best[cur]=moves;
+    if(!save.stars[cur]||st>save.stars[cur])save.stars[cur]=st;
+    save.unlocked=Math.min(LEVELS.length,Math.max(save.unlocked,cur+2));
+    persist();
+    msg(LEVELS[cur].name+"を制しました。"+moves+"手、星"+st+"つ。",true);
+    if(cur+1<LEVELS.length)$("next").hidden=false;
+  }
+  render();
+}
+function undo(){
+  const h=history.pop();if(!h)return;
+  state.player=h.player;state.boxes=h.boxes;moves=h.moves;won=false;
+  $("next").hidden=true;msg("");render();
+}
+document.addEventListener("keydown",e=>{
+  const k=e.key.toLowerCase();
+  const dirs={arrowup:[0,-1],w:[0,-1],arrowdown:[0,1],s:[0,1],arrowleft:[-1,0],a:[-1,0],arrowright:[1,0],d:[1,0]};
+  if(dirs[k]){e.preventDefault();move(dirs[k][0],dirs[k][1]);}
+  else if(k==="u")undo();
+  else if(k==="r")load(cur);
+});
+document.querySelectorAll("[data-dir]").forEach(b=>b.addEventListener("click",()=>{
+  const[dx,dy]=b.dataset.dir.split(",").map(Number);move(dx,dy);}));
+$("undo").addEventListener("click",undo);
+$("restart").addEventListener("click",()=>load(cur));
+$("next").addEventListener("click",()=>{if(cur+1<LEVELS.length){load(cur+1);persist();}});
+$("copy").addEventListener("click",async()=>{
+  const lines=LEVELS.map((L,i)=>L.name+": "+(save.best[i]!==undefined?
+    save.best[i]+"手（最短"+L.par+"）★"+(save.stars[i]||0):"未制覇"));
+  const text="荷運び帖 位「"+rankName()+"」星"+totalStars()+"/"+(LEVELS.length*3)+"\n"+lines.join("\n");
+  try{await navigator.clipboard.writeText(text);msg("記録をコピーしました。");}
+  catch(e){msg("コピーできませんでした。");}
+});
+$("reset").addEventListener("click",()=>{
+  if(!confirm("荷運び帖の記録を消しますか？"))return;
+  save=sanitize(null);persist();load(0);msg("記録を消しました。");
+});
+let touchStart=null;
+$("board").addEventListener("pointerdown",e=>{touchStart=[e.clientX,e.clientY];});
+$("board").addEventListener("pointerup",e=>{
+  if(!touchStart)return;
+  const dx=e.clientX-touchStart[0],dy=e.clientY-touchStart[1];touchStart=null;
+  if(Math.max(Math.abs(dx),Math.abs(dy))<24)return;
+  if(Math.abs(dx)>Math.abs(dy))move(Math.sign(dx),0);else move(0,Math.sign(dy));
+});
+load(cur);
+</script>
+<script src="https://studysaltmuse.github.io/rating.js" defer></script>
+</body>
+</html>
